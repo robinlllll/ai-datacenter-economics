@@ -1,0 +1,750 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>AI Data Center Per-MW IRR Dashboard v3</title>
+<meta name="description" content="Interactive sensitivity analysis for AI data center unit economics. GB300 NVL72 with behind-the-meter gas. 10-year horizon, per-year price paths, scenario save/load.">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, "Segoe UI", "PingFang SC", sans-serif;
+    background: #0f1419;
+    color: #d4d4d8;
+    padding: 14px;
+    line-height: 1.5;
+  }
+  h1 { color: #fff; margin-bottom: 4px; font-size: 20px; }
+  .subtitle { color: #71717a; margin-bottom: 12px; font-size: 12px; }
+  .subtitle a { color: #60a5fa; text-decoration: none; }
+
+  .scenario-mgr {
+    display: flex; gap: 6px; align-items: center; flex-wrap: wrap;
+    background: #1a1f2e; border: 1px solid #27272a;
+    padding: 10px; border-radius: 8px; margin-bottom: 14px;
+    font-size: 11px;
+  }
+  .scenario-mgr input[type="text"], .scenario-mgr select {
+    background: #0f1419; color: #d4d4d8;
+    border: 1px solid #3f3f46; border-radius: 4px;
+    padding: 5px 8px; font-size: 11px; min-width: 130px;
+    font-family: inherit;
+  }
+  .scenario-mgr button {
+    background: #18181b; border: 1px solid #3f3f46;
+    color: #d4d4d8; border-radius: 4px;
+    padding: 5px 10px; cursor: pointer; font-size: 11px;
+    transition: background 0.15s;
+  }
+  .scenario-mgr button:hover { background: #27272a; }
+  .scenario-mgr button.primary { background: #1e3a5f; border-color: #60a5fa; color: #fff; }
+  .scenario-mgr .label { color: #71717a; font-size: 10px; margin-right: 4px; }
+  .scenario-mgr .toast {
+    color: #4ade80; font-size: 10px; margin-left: 8px; opacity: 0; transition: opacity 0.3s;
+  }
+  .scenario-mgr .toast.show { opacity: 1; }
+
+  .grid {
+    display: grid;
+    grid-template-columns: 380px 1fr;
+    gap: 14px;
+  }
+  .panel {
+    background: #1a1f2e;
+    border: 1px solid #27272a;
+    border-radius: 8px;
+    padding: 14px;
+  }
+  .control { margin-bottom: 11px; }
+  .control label {
+    display: flex; justify-content: space-between;
+    font-size: 11px; color: #a1a1aa; margin-bottom: 4px;
+  }
+  .control label .value {
+    color: #60a5fa; font-weight: 600; font-family: "SF Mono", monospace;
+  }
+  input[type="range"] {
+    width: 100%; height: 4px; background: #27272a;
+    border-radius: 2px; outline: none;
+    -webkit-appearance: none;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 12px; height: 12px;
+    background: #60a5fa; border-radius: 50%; cursor: pointer;
+  }
+  .preset-btns {
+    display: flex; gap: 5px; margin-bottom: 12px; flex-wrap: wrap;
+  }
+  .preset-btns button {
+    flex: 1; padding: 5px 4px; min-width: 60px;
+    background: #18181b; border: 1px solid #3f3f46;
+    color: #d4d4d8; border-radius: 4px; cursor: pointer;
+    font-size: 10px; transition: background 0.15s;
+  }
+  .preset-btns button:hover { background: #27272a; }
+  .preset-btns button.active { background: #1e3a5f; border-color: #60a5fa; color: #fff; }
+
+  .metrics {
+    display: grid; grid-template-columns: repeat(3, 1fr);
+    gap: 8px; margin-bottom: 14px;
+  }
+  .metric-card {
+    background: #18181b; border: 1px solid #27272a;
+    border-radius: 6px; padding: 10px;
+  }
+  .metric-card .label {
+    color: #71717a; font-size: 9px; text-transform: uppercase;
+    letter-spacing: 0.5px; margin-bottom: 4px;
+  }
+  .metric-card .value {
+    color: #fff; font-size: 18px; font-weight: 700;
+    font-family: "SF Mono", monospace;
+  }
+  .metric-card .value.pos { color: #4ade80; }
+  .metric-card .value.neg { color: #f87171; }
+
+  table {
+    width: 100%; border-collapse: collapse;
+    font-size: 10px; font-family: "SF Mono", monospace;
+  }
+  th, td {
+    padding: 4px 6px; text-align: right;
+    border-bottom: 1px solid #27272a;
+  }
+  th { color: #a1a1aa; font-weight: 500; text-align: right; }
+  th:first-child, td:first-child { text-align: left; }
+
+  .heatmap td.pos-strong { background: #064e3b; color: #4ade80; }
+  .heatmap td.pos { background: #14532d; color: #86efac; }
+  .heatmap td.neutral { background: #27272a; color: #d4d4d8; }
+  .heatmap td.neg { background: #581c1c; color: #fca5a5; }
+  .heatmap td.neg-strong { background: #7f1d1d; color: #f87171; }
+
+  h2 { color: #fff; font-size: 14px; margin-top: 12px; margin-bottom: 8px; font-weight: 500; }
+  h3 { color: #a1a1aa; font-size: 11px; margin-bottom: 6px; font-weight: 500; }
+  .footnote { color: #52525b; font-size: 10px; margin-top: 12px; line-height: 1.5; }
+
+  .year-grid {
+    display: grid; grid-template-columns: repeat(10, 1fr);
+    gap: 4px; background: #0f1419;
+    padding: 8px; border-radius: 4px;
+    margin-bottom: 8px;
+  }
+  .year-cell { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  .year-cell .yr-label { font-size: 9px; color: #71717a; }
+  .year-cell .yr-pct {
+    font-size: 9px; color: #60a5fa; font-family: "SF Mono", monospace;
+  }
+  .year-cell .yr-pct.neg { color: #f87171; }
+  .year-cell input[type="range"] {
+    width: 12px; height: 60px;
+    -webkit-appearance: slider-vertical;
+    writing-mode: bt-lr;
+  }
+  .bar-chart {
+    display: grid; grid-template-columns: repeat(10, 1fr);
+    gap: 2px; padding: 8px;
+    background: #0f1419; border-radius: 4px;
+    margin-bottom: 8px; height: 80px; align-items: end;
+  }
+  .bar { background: #60a5fa; border-radius: 2px 2px 0 0; min-height: 2px; position: relative; }
+  .bar.neg { background: #f87171; }
+  .quick-decay-btns {
+    display: flex; gap: 4px; margin-bottom: 6px; flex-wrap: wrap;
+  }
+  .quick-decay-btns button {
+    flex: 1; padding: 3px 6px; font-size: 9px;
+    background: #18181b; border: 1px solid #3f3f46;
+    color: #a1a1aa; border-radius: 3px; cursor: pointer;
+    min-width: 60px;
+  }
+  .quick-decay-btns button:hover { background: #27272a; color: #fff; }
+
+  details {
+    background: #18181b; border: 1px solid #27272a;
+    border-radius: 4px; padding: 8px; margin-bottom: 10px;
+  }
+  summary { cursor: pointer; font-size: 11px; color: #a1a1aa; user-select: none; }
+  summary:hover { color: #fff; }
+</style>
+</head>
+<body>
+
+<h1>AI Data Center Per-MW IRR Dashboard <span style="color:#60a5fa;font-size:14px">v3</span></h1>
+<div class="subtitle">
+  10Y horizon · per-year price paths · scenario save/load · GB300 NVL72 with BTM gas ·
+  <a href="https://github.com/" target="_blank" id="repo_link">View source on GitHub</a>
+</div>
+
+<!-- Scenario Manager -->
+<div class="scenario-mgr">
+  <span class="label">Saved scenarios:</span>
+  <select id="saved_list" onchange="loadSavedScenario()">
+    <option value="">— select to load —</option>
+  </select>
+  <button onclick="deleteScenario()" title="Delete selected">🗑</button>
+  <span style="color:#3f3f46">|</span>
+  <input type="text" id="scenario_name" placeholder="My scenario name" maxlength="40">
+  <button onclick="saveScenario()" class="primary">💾 Save current</button>
+  <span style="color:#3f3f46">|</span>
+  <button onclick="exportJSON()" title="Download as JSON">⬇ Export JSON</button>
+  <input type="file" id="import_file" accept=".json" onchange="importJSON(event)" style="display:none">
+  <button onclick="document.getElementById('import_file').click()" title="Load JSON file">⬆ Import JSON</button>
+  <button onclick="copyShareURL()" title="Copy URL with encoded state">🔗 Share URL</button>
+  <span class="toast" id="toast"></span>
+</div>
+
+<div class="grid">
+
+<!-- Left: Inputs -->
+<div class="panel">
+  <h2 style="margin-top:0">Preset scenarios</h2>
+  <div class="preset-btns">
+    <button onclick="loadPreset('bull_iaas', this)">Bull IaaS</button>
+    <button onclick="loadPreset('bull_managed', this)">Bull Mgmt</button>
+    <button onclick="loadPreset('base', this)" class="active">Base</button>
+    <button onclick="loadPreset('bear', this)">Bear</button>
+    <button onclick="loadPreset('vera_rubin', this)">Vera Rubin Shock</button>
+  </div>
+
+  <h2>Capex (US$M / MW)</h2>
+  <div class="control">
+    <label>GPU Capex <span class="value" id="lbl_gpu">$30M</span></label>
+    <input type="range" id="gpu_capex" min="10" max="40" step="1" value="30" oninput="recalc()">
+  </div>
+  <div class="control">
+    <label>Other IT (network/CPU/storage) <span class="value" id="lbl_oit">$10M</span></label>
+    <input type="range" id="other_it" min="3" max="20" step="1" value="10" oninput="recalc()">
+  </div>
+  <div class="control">
+    <label>DC + Power Plant <span class="value" id="lbl_dc">$19M</span></label>
+    <input type="range" id="dc_capex" min="0" max="30" step="1" value="19" oninput="recalc()">
+  </div>
+
+  <h2>Revenue & Operations</h2>
+  <div class="control">
+    <label>Y1 Revenue/MW (IaaS) <span class="value" id="lbl_rev">$15M</span></label>
+    <input type="range" id="y1_rev" min="3" max="25" step="0.5" value="15" oninput="recalc()">
+  </div>
+  <div class="control">
+    <label>Managed AI Premium <span class="value" id="lbl_mgmt">0%</span></label>
+    <input type="range" id="mgmt_pct" min="0" max="100" step="5" value="0" oninput="recalc()">
+  </div>
+  <div class="control">
+    <label>Utilization <span class="value" id="lbl_util">100%</span></label>
+    <input type="range" id="util" min="50" max="100" step="5" value="100" oninput="recalc()">
+  </div>
+  <div class="control">
+    <label>Annual Opex <span class="value" id="lbl_opex">$1.1M</span></label>
+    <input type="range" id="opex" min="0.5" max="5" step="0.1" value="1.1" oninput="recalc()">
+  </div>
+
+  <h2>Y1-Y10 Price Path (per-year YoY %)</h2>
+  <div class="quick-decay-btns">
+    <button onclick="setUniformDecay(0)">Flat 0%</button>
+    <button onclick="setUniformDecay(-5)">-5%/yr</button>
+    <button onclick="setUniformDecay(-10)">-10%/yr</button>
+    <button onclick="setRubinShock()">Rubin Shock</button>
+    <button onclick="setHopperLike()">Hopper-like</button>
+  </div>
+  <h3>Price change per year (vs prior year)</h3>
+  <div class="year-grid" id="year_decay_grid"></div>
+  <h3>Effective Revenue/MW per year</h3>
+  <div class="bar-chart" id="rev_bars"></div>
+
+  <h2>GPU Refresh option</h2>
+  <div class="control">
+    <label>Refresh Year <span class="value" id="lbl_refresh_yr">No refresh</span></label>
+    <input type="range" id="refresh_yr" min="0" max="10" step="1" value="0" oninput="recalc()">
+    <div style="font-size:10px;color:#71717a;margin-top:2px">0 = no refresh; Y5-Y7 = mid-cycle Vera Rubin upgrade</div>
+  </div>
+  <div class="control">
+    <label>Refresh Capex (% of original GPU) <span class="value" id="lbl_refresh_pct">100%</span></label>
+    <input type="range" id="refresh_pct" min="50" max="150" step="10" value="100" oninput="recalc()">
+  </div>
+  <div class="control">
+    <label>Post-Refresh Revenue Boost <span class="value" id="lbl_refresh_boost">+50%</span></label>
+    <input type="range" id="refresh_boost" min="0" max="100" step="5" value="50" oninput="recalc()">
+  </div>
+
+  <h2>Residual & Discount</h2>
+  <div class="control">
+    <label>GPU Residual % (Y10) <span class="value" id="lbl_grsd">5%</span></label>
+    <input type="range" id="gpu_resid" min="0" max="40" step="1" value="5" oninput="recalc()">
+  </div>
+  <div class="control">
+    <label>DC Shell Residual % (Y10) <span class="value" id="lbl_dcrsd">40%</span></label>
+    <input type="range" id="dc_resid" min="0" max="80" step="5" value="40" oninput="recalc()">
+  </div>
+  <div class="control">
+    <label>Discount Rate <span class="value" id="lbl_disc">10%</span></label>
+    <input type="range" id="disc" min="5" max="20" step="1" value="10" oninput="recalc()">
+  </div>
+</div>
+
+<!-- Right: Outputs -->
+<div class="panel">
+  <h2 style="margin-top:0">Key metrics</h2>
+  <div class="metrics">
+    <div class="metric-card"><div class="label">Total Capex (incl Refresh)</div><div class="value" id="m_capex">$59M</div></div>
+    <div class="metric-card"><div class="label">Effective Y1 Revenue</div><div class="value" id="m_y1rev">$15M</div></div>
+    <div class="metric-card"><div class="label">Cumulative Revenue 10Y</div><div class="value" id="m_cumrev">$150M</div></div>
+    <div class="metric-card"><div class="label">10Y Unlevered IRR</div><div class="value" id="m_irr">10%</div></div>
+    <div class="metric-card"><div class="label">NPV at chosen rate</div><div class="value" id="m_npv">$0M</div></div>
+    <div class="metric-card"><div class="label">Payback (years)</div><div class="value" id="m_pb">4.2</div></div>
+  </div>
+
+  <h2>Year-by-year cash flow (Y0-Y10)</h2>
+  <table id="cf_table">
+    <thead><tr><th>Year</th><th>$/GPU-hr equiv</th><th>Revenue</th><th>Opex</th><th>Refresh CX</th><th>Residual</th><th>Net CF</th><th>Cum CF</th></tr></thead>
+    <tbody id="cf_body"></tbody>
+  </table>
+
+  <h2>Sensitivity: Y1 Revenue × Avg Annual Decay → 10Y IRR</h2>
+  <table class="heatmap" id="sens_table">
+    <thead id="sens_head"></thead>
+    <tbody id="sens_body"></tbody>
+  </table>
+
+  <details>
+    <summary>📋 Methodology + sources</summary>
+    <div class="footnote" style="padding:8px 0">
+      <strong>Methodology:</strong> NPV = Σ CF_t / (1+r)^t for t=0..10. IRR via bisection.
+      Y0 = -capex; Y_n = revenue × util × Π(1 + price_change_yr_i) × (1+managed) - opex.
+      Refresh year: subtract refresh capex, then revenue path resets with boost.
+      Y10 includes GPU residual + DC shell residual.<br><br>
+      <strong>Sources:</strong>
+      Crusoe slide (Stanford MS&E 435 Class #3, Spring 2026) — base capex/revenue assumptions;
+      SemiAnalysis — gas plant cost benchmarks, GPU rental decay history;
+      CoreWeave 10-K FY2025 (SEC EDGAR CIK 1769628, filed 2026-03-02) — 6-yr GPU life, 850 MW running, $5.1B revenue;
+      4-AI external review (Gemini 3.1 Pro, GPT-5.5, Grok 4.20, DeepSeek V4 Pro) — opex underestimation, residual realism, Vera Rubin transition.
+      <br><br>
+      <strong>Per-MW physical assumptions:</strong> 1 MW IT load ≈ 7-8 GB300 NVL72 racks ≈ 540 GPUs.
+      Implied $/GPU-hr = revenue / 540 GPUs / 8760 hours.
+    </div>
+  </details>
+</div>
+</div>
+
+<script>
+// ============================================================
+// State management
+// ============================================================
+let yearDecays = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+
+const NUMERIC_INPUTS = [
+  'gpu_capex', 'other_it', 'dc_capex', 'y1_rev', 'mgmt_pct', 'util', 'opex',
+  'refresh_yr', 'refresh_pct', 'refresh_boost', 'gpu_resid', 'dc_resid', 'disc'
+];
+
+function getCurrentState() {
+  const state = { yearDecays: [...yearDecays] };
+  NUMERIC_INPUTS.forEach(id => state[id] = +document.getElementById(id).value);
+  return state;
+}
+
+function applyState(state) {
+  if (state.yearDecays && Array.isArray(state.yearDecays) && state.yearDecays.length === 10) {
+    yearDecays = [...state.yearDecays];
+  }
+  NUMERIC_INPUTS.forEach(id => {
+    if (state[id] !== undefined) document.getElementById(id).value = state[id];
+  });
+  renderYearGrid();
+  recalc();
+}
+
+// ============================================================
+// Save/Load via localStorage
+// ============================================================
+const STORAGE_KEY = 'ai_dc_dashboard_scenarios_v3';
+
+function getSavedScenarios() {
+  try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}'); }
+  catch (e) { return {}; }
+}
+
+function refreshSavedDropdown() {
+  const sel = document.getElementById('saved_list');
+  const scenarios = getSavedScenarios();
+  sel.innerHTML = '<option value="">— select to load —</option>';
+  Object.keys(scenarios).sort().forEach(name => {
+    const opt = document.createElement('option');
+    opt.value = name;
+    opt.textContent = name;
+    sel.appendChild(opt);
+  });
+}
+
+function saveScenario() {
+  const name = document.getElementById('scenario_name').value.trim();
+  if (!name) { showToast('⚠ Enter a name first'); return; }
+  const scenarios = getSavedScenarios();
+  scenarios[name] = getCurrentState();
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(scenarios));
+  refreshSavedDropdown();
+  document.getElementById('saved_list').value = name;
+  document.getElementById('scenario_name').value = '';
+  showToast(`✓ Saved "${name}"`);
+}
+
+function loadSavedScenario() {
+  const name = document.getElementById('saved_list').value;
+  if (!name) return;
+  const scenarios = getSavedScenarios();
+  if (scenarios[name]) {
+    applyState(scenarios[name]);
+    showToast(`✓ Loaded "${name}"`);
+  }
+}
+
+function deleteScenario() {
+  const name = document.getElementById('saved_list').value;
+  if (!name) { showToast('⚠ Select a scenario first'); return; }
+  if (!confirm(`Delete scenario "${name}"?`)) return;
+  const scenarios = getSavedScenarios();
+  delete scenarios[name];
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(scenarios));
+  refreshSavedDropdown();
+  showToast(`🗑 Deleted "${name}"`);
+}
+
+// ============================================================
+// Export / Import JSON
+// ============================================================
+function exportJSON() {
+  const state = getCurrentState();
+  const meta = { exported_at: new Date().toISOString(), version: 'v3', state };
+  const blob = new Blob([JSON.stringify(meta, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `dc_scenario_${new Date().toISOString().slice(0, 10)}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast('✓ Exported JSON');
+}
+
+function importJSON(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    try {
+      const data = JSON.parse(e.target.result);
+      const state = data.state || data;
+      applyState(state);
+      showToast(`✓ Imported "${file.name}"`);
+    } catch (err) {
+      showToast('⚠ Invalid JSON');
+    }
+  };
+  reader.readAsText(file);
+  event.target.value = ''; // reset
+}
+
+// ============================================================
+// Share URL (encode state in URL hash)
+// ============================================================
+function copyShareURL() {
+  const state = getCurrentState();
+  const encoded = btoa(JSON.stringify(state));
+  const url = `${window.location.origin}${window.location.pathname}#s=${encoded}`;
+  navigator.clipboard.writeText(url).then(() => {
+    showToast('✓ Share URL copied to clipboard');
+  }).catch(() => {
+    prompt('Copy this URL:', url);
+  });
+}
+
+function loadFromURLHash() {
+  const hash = window.location.hash;
+  if (hash.startsWith('#s=')) {
+    try {
+      const encoded = hash.slice(3);
+      const state = JSON.parse(atob(encoded));
+      applyState(state);
+      showToast('✓ Loaded from URL');
+    } catch (e) {
+      console.warn('Could not decode URL state', e);
+    }
+  }
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+// ============================================================
+// Built-in presets
+// ============================================================
+const PRESETS = {
+  bull_iaas: {
+    gpu_capex:30, other_it:10, dc_capex:19, y1_rev:15, mgmt_pct:0, util:100, opex:1.1,
+    refresh_yr:0, refresh_pct:100, refresh_boost:50, gpu_resid:20, dc_resid:30, disc:10,
+    yearDecays: [0,0,0,0,0,0,0,0,0,0]
+  },
+  bull_managed: {
+    gpu_capex:30, other_it:10, dc_capex:19, y1_rev:15, mgmt_pct:100, util:100, opex:1.1,
+    refresh_yr:0, refresh_pct:100, refresh_boost:50, gpu_resid:20, dc_resid:30, disc:10,
+    yearDecays: [0,0,0,0,0,0,0,0,0,0]
+  },
+  base: {
+    gpu_capex:30, other_it:12, dc_capex:22, y1_rev:14, mgmt_pct:25, util:80, opex:2.5,
+    refresh_yr:0, refresh_pct:100, refresh_boost:50, gpu_resid:8, dc_resid:50, disc:10,
+    yearDecays: [0,0,-5,-15,-20,-15,-10,-10,-5,-5]
+  },
+  bear: {
+    gpu_capex:20, other_it:7, dc_capex:0, y1_rev:8.4, mgmt_pct:0, util:80, opex:4.5,
+    refresh_yr:0, refresh_pct:100, refresh_boost:50, gpu_resid:5, dc_resid:0, disc:10,
+    yearDecays: [10,5,-10,-25,-30,-25,-15,-10,-5,0]
+  },
+  vera_rubin: {
+    gpu_capex:30, other_it:12, dc_capex:22, y1_rev:14, mgmt_pct:25, util:80, opex:2.5,
+    refresh_yr:6, refresh_pct:80, refresh_boost:60, gpu_resid:8, dc_resid:50, disc:10,
+    yearDecays: [0,0,-10,-30,-40,-20,0,-10,-15,-20]
+  },
+};
+
+function loadPreset(name, btn) {
+  applyState(PRESETS[name]);
+  document.querySelectorAll('.preset-btns button').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+}
+
+// ============================================================
+// Year-by-year decay UI
+// ============================================================
+function setUniformDecay(pct) {
+  yearDecays = Array(10).fill(pct);
+  renderYearGrid();
+  recalc();
+}
+function setRubinShock() {
+  yearDecays = [0, 0, -5, -15, -25, -20, -10, -10, -5, -5];
+  renderYearGrid();
+  recalc();
+}
+function setHopperLike() {
+  yearDecays = [-10, -30, -25, -15, -10, -10, -5, -5, -5, -5];
+  renderYearGrid();
+  recalc();
+}
+
+function renderYearGrid() {
+  const grid = document.getElementById('year_decay_grid');
+  grid.innerHTML = '';
+  for (let i = 0; i < 10; i++) {
+    const cell = document.createElement('div');
+    cell.className = 'year-cell';
+    const v = yearDecays[i];
+    cell.innerHTML = `
+      <div class="yr-label">Y${i+1}</div>
+      <input type="range" min="-50" max="20" step="1" value="${v}"
+             oninput="yearDecays[${i}] = +this.value;
+                      document.getElementById('yr_pct_${i}').textContent = this.value + '%';
+                      document.getElementById('yr_pct_${i}').className = 'yr-pct ' + (this.value < 0 ? 'neg' : '');
+                      recalc()" />
+      <div id="yr_pct_${i}" class="yr-pct ${v < 0 ? 'neg' : ''}">${v}%</div>
+    `;
+    grid.appendChild(cell);
+  }
+}
+
+// ============================================================
+// Math: NPV / IRR / Payback
+// ============================================================
+function npv(rate, cashflows) {
+  return cashflows.reduce((sum, cf, t) => sum + cf / Math.pow(1 + rate, t), 0);
+}
+function irr(cashflows) {
+  let lo = -0.99, hi = 5.0;
+  for (let i = 0; i < 200; i++) {
+    const mid = (lo + hi) / 2;
+    const v = npv(mid, cashflows);
+    if (Math.abs(v) < 1e-6) return mid;
+    if (v > 0) lo = mid; else hi = mid;
+  }
+  return (lo + hi) / 2;
+}
+function payback(cashflows) {
+  let cum = 0;
+  for (let t = 0; t < cashflows.length; t++) {
+    const prev = cum;
+    cum += cashflows[t];
+    if (cum >= 0 && prev < 0) return t - 1 + (-prev / cashflows[t]);
+  }
+  return Infinity;
+}
+
+function buildPath(y1, util, mgmt, refreshYr, refreshBoost) {
+  const path = [];
+  let curr = y1 * (1 + yearDecays[0] / 100);
+  for (let t = 0; t < 10; t++) {
+    const yr = t + 1;
+    if (yr === refreshYr && refreshYr > 0) curr = curr * (1 + refreshBoost);
+    if (yr > 1) curr = curr * (1 + yearDecays[t] / 100);
+    path.push(curr * util * (1 + mgmt));
+  }
+  return path;
+}
+
+function fmt(x, dp = 1, prefix = "$", suffix = "M") {
+  if (Math.abs(x) === Infinity) return "∞";
+  if (isNaN(x)) return "—";
+  const sign = x < 0 ? "-" : "";
+  return sign + prefix + Math.abs(x).toFixed(dp) + suffix;
+}
+function pct(x, dp = 1) {
+  if (isNaN(x)) return "—";
+  return (x * 100).toFixed(dp) + "%";
+}
+
+// ============================================================
+// Main recalc
+// ============================================================
+function recalc() {
+  const gpu = +document.getElementById('gpu_capex').value;
+  const oit = +document.getElementById('other_it').value;
+  const dc = +document.getElementById('dc_capex').value;
+  const y1 = +document.getElementById('y1_rev').value;
+  const mgmt = +document.getElementById('mgmt_pct').value / 100;
+  const util = +document.getElementById('util').value / 100;
+  const opex = +document.getElementById('opex').value;
+  const refresh_yr = +document.getElementById('refresh_yr').value;
+  const refresh_pct = +document.getElementById('refresh_pct').value / 100;
+  const refresh_boost = +document.getElementById('refresh_boost').value / 100;
+  const grsd = +document.getElementById('gpu_resid').value / 100;
+  const dcrsd = +document.getElementById('dc_resid').value / 100;
+  const disc = +document.getElementById('disc').value / 100;
+
+  document.getElementById('lbl_gpu').textContent = '$' + gpu + 'M';
+  document.getElementById('lbl_oit').textContent = '$' + oit + 'M';
+  document.getElementById('lbl_dc').textContent = '$' + dc + 'M';
+  document.getElementById('lbl_rev').textContent = '$' + y1 + 'M';
+  document.getElementById('lbl_mgmt').textContent = (mgmt * 100).toFixed(0) + '%';
+  document.getElementById('lbl_util').textContent = (util * 100).toFixed(0) + '%';
+  document.getElementById('lbl_opex').textContent = '$' + opex.toFixed(1) + 'M';
+  document.getElementById('lbl_refresh_yr').textContent = refresh_yr === 0 ? 'No refresh' : 'Y' + refresh_yr;
+  document.getElementById('lbl_refresh_pct').textContent = (refresh_pct * 100).toFixed(0) + '%';
+  document.getElementById('lbl_refresh_boost').textContent = '+' + (refresh_boost * 100).toFixed(0) + '%';
+  document.getElementById('lbl_grsd').textContent = (grsd * 100).toFixed(0) + '%';
+  document.getElementById('lbl_dcrsd').textContent = (dcrsd * 100).toFixed(0) + '%';
+  document.getElementById('lbl_disc').textContent = (disc * 100).toFixed(0) + '%';
+
+  const revPath = buildPath(y1, util, mgmt, refresh_yr, refresh_boost);
+  const opPath = Array(10).fill(opex * (1 + mgmt * 0.3));
+  const refreshCapex = refresh_yr > 0 ? gpu * refresh_pct : 0;
+
+  const initialCapex = gpu + oit + dc;
+  const cf = [-initialCapex];
+  for (let t = 0; t < 10; t++) {
+    let net = revPath[t] - opPath[t];
+    if ((t + 1) === refresh_yr) net -= refreshCapex;
+    if (t === 9) {
+      net += gpu * grsd + dc * dcrsd;
+      if (refresh_yr > 0) net += gpu * refresh_pct * grsd;
+    }
+    cf.push(net);
+  }
+
+  // Render bar chart
+  const maxRev = Math.max(...revPath, 1);
+  const barChart = document.getElementById('rev_bars');
+  barChart.innerHTML = '';
+  for (let t = 0; t < 10; t++) {
+    const bar = document.createElement('div');
+    bar.className = 'bar';
+    bar.style.height = `${(revPath[t] / maxRev) * 70}px`;
+    bar.title = `Y${t+1}: $${revPath[t].toFixed(1)}M`;
+    barChart.appendChild(bar);
+  }
+
+  // Metrics
+  const irrVal = irr(cf);
+  const npvVal = npv(disc, cf);
+  const pb = payback(cf);
+  const cumRev = revPath.reduce((a, b) => a + b, 0);
+  const totalCapex = initialCapex + refreshCapex;
+
+  document.getElementById('m_capex').textContent = fmt(totalCapex);
+  document.getElementById('m_y1rev').textContent = fmt(revPath[0]);
+  document.getElementById('m_cumrev').textContent = fmt(cumRev);
+  const irrEl = document.getElementById('m_irr');
+  irrEl.textContent = pct(irrVal);
+  irrEl.className = 'value ' + (irrVal > 0.10 ? 'pos' : irrVal > 0 ? '' : 'neg');
+  const npvEl = document.getElementById('m_npv');
+  npvEl.textContent = fmt(npvVal);
+  npvEl.className = 'value ' + (npvVal > 0 ? 'pos' : 'neg');
+  document.getElementById('m_pb').textContent = pb === Infinity ? '∞' : pb.toFixed(2);
+
+  // CF table
+  const cfBody = document.getElementById('cf_body');
+  cfBody.innerHTML = '';
+  let cum = cf[0];
+  const tr0 = document.createElement('tr');
+  tr0.innerHTML = `<td>Y0</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>${fmt(cf[0])}</td><td>${fmt(cum)}</td>`;
+  cfBody.appendChild(tr0);
+  for (let t = 0; t < 10; t++) {
+    const yr = t + 1;
+    const rev = revPath[t];
+    const op = opPath[t];
+    const refCx = (yr === refresh_yr) ? refreshCapex : 0;
+    const resid = (yr === 10) ? gpu * grsd + dc * dcrsd + (refresh_yr > 0 ? gpu * refresh_pct * grsd : 0) : 0;
+    const net = cf[yr];
+    cum += net;
+    const ghr = (rev / util / (1 + mgmt)) / (540 * 8.760 / 1000);
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>Y${yr}</td><td>$${ghr.toFixed(2)}</td><td>${fmt(rev)}</td><td>${fmt(op)}</td><td>${refCx > 0 ? '-' + fmt(refCx) : '—'}</td><td>${resid > 0 ? fmt(resid) : '—'}</td><td>${fmt(net)}</td><td>${fmt(cum)}</td>`;
+    cfBody.appendChild(tr);
+  }
+
+  // Sensitivity
+  const decays = [-25, -15, -10, -5, 0, 5];
+  const revs = [6, 9, 12, 15, 18, 21];
+  document.getElementById('sens_head').innerHTML = '<tr><th>Y1 Rev / Avg Decay →</th>' + decays.map(d => `<th>${d}%</th>`).join('') + '</tr>';
+  const sensBody = document.getElementById('sens_body');
+  sensBody.innerHTML = '';
+  for (const r of revs) {
+    const tr = document.createElement('tr');
+    let html = `<td>$${r}M</td>`;
+    for (const d of decays) {
+      const path = [];
+      let curr = r;
+      for (let t = 0; t < 10; t++) {
+        if (t > 0) curr = curr * (1 + d / 100);
+        path.push(curr * util * (1 + mgmt));
+      }
+      const cf2 = [-initialCapex];
+      for (let t = 0; t < 10; t++) {
+        let net = path[t] - opex * (1 + mgmt * 0.3);
+        if (t === 9) net += gpu * grsd + dc * dcrsd;
+        cf2.push(net);
+      }
+      const i = irr(cf2);
+      let cls;
+      if (i > 0.20) cls = 'pos-strong';
+      else if (i > 0.10) cls = 'pos';
+      else if (i > 0) cls = 'neutral';
+      else if (i > -0.10) cls = 'neg';
+      else cls = 'neg-strong';
+      html += `<td class="${cls}">${pct(i, 1)}</td>`;
+    }
+    tr.innerHTML = html;
+    sensBody.appendChild(tr);
+  }
+}
+
+// ============================================================
+// Init
+// ============================================================
+renderYearGrid();
+refreshSavedDropdown();
+loadFromURLHash();
+recalc();
+</script>
+
+</body>
+</html>
