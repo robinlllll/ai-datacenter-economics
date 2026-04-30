@@ -10,19 +10,26 @@ Audit any "neocloud" / AI infrastructure pitch by walking your own assumptions t
 
 > **TL;DR:** All AI data center sell-side IRRs need ~50% haircut. Real per-MW economics are negative-to-marginal under realistic assumptions; companies make money via leverage + customer pre-pay + valuation premium, not unit economics.
 
+## 🔗 Live links
+
+- 🎮 **Interactive Dashboard:** https://robinlllll.github.io/ai-datacenter-economics/dashboard/
+- 📂 **Source on GitHub:** https://github.com/robinlllll/ai-datacenter-economics
+- 📖 **Methodology guide:** [docs/methodology.md](docs/methodology.md)
+- 📊 **CRWV 10-K extracts:** [data/crwv_10k_extracts.md](data/crwv_10k_extracts.md)
+
 ---
 
 ## 🎮 Try the dashboard
 
 **Option A — Open locally** (no install, no internet required):
 ```bash
-git clone https://github.com/<your-username>/ai-datacenter-economics.git
+git clone https://github.com/robinlllll/ai-datacenter-economics.git
 cd ai-datacenter-economics
 open dashboard/index.html  # macOS
 # or just double-click the HTML file
 ```
 
-**Option B — GitHub Pages** (if enabled): visit the published URL.
+**Option B — Live (no clone needed):** https://robinlllll.github.io/ai-datacenter-economics/dashboard/
 
 ### What the dashboard does
 
